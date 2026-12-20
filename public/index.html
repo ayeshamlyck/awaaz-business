@@ -16,7 +16,7 @@
   <button id="mic" aria-label="Speak">🎤</button>
   <p id="status" class="msg">Tap and speak</p>
   <div id="card" hidden>
-    <p id="transcript"></p><ul id="summary"></ul>
+    <p id="transcript"></p><div id="choices"></div><ul id="summary"></ul>
     <button id="confirm" class="ok">✅ Confirm</button>
     <button id="cancel" class="no">❌ Cancel</button>
   </div>
@@ -24,5 +24,10 @@
     <input id="typed" placeholder="Ahmed has paid 2,000"><button id="sendTyped">Send</button></details>
   <h2>🧾 Invoices</h2><ul id="history"></ul>
 </section>
+<section id="customer" hidden>
+  <h1>📱 My bills</h1><h2>🔔 Notifications</h2><ul id="notes"></ul>
+  <h2>🧾 Invoices</h2><ul id="myInvoices"></ul><h2>💵 Payments</h2><ul id="myPayments"></ul>
+</section>
+<script src="/socket.io/socket.io.js"></script>
 <script src="/app.js"></script>
 </body></html>

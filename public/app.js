@@ -14,10 +14,22 @@ $('sendCode').onclick = async () => {
     $('code').hidden = $('verify').hidden = false; $('loginMsg').textContent = 'Code printed in the server terminal'; }
   catch (e) { $('loginMsg').textContent = e.message; }
 };
+const STATUS = { understanding: 'Understanding...', ready: 'Ready to confirm', done: '✅ Done', failed: '⚠️ Failed' };
+async function loadCustomer() {
+  const d = await api('/customer/me');
+  $('myInvoices').replaceChildren(); $('myPayments').replaceChildren(); $('notes').replaceChildren();
+  d.invoices.forEach(i => line($('myInvoices'), `#${i.number}  Rs. ${i.total}  (paid ${i.paid})  ${i.status}  · ${i.biz}`));
+  d.payments.forEach(p => line($('myPayments'), `💵 Rs. ${p.amount} · ${p.biz}`));
+  d.notifications.forEach(n => line($('notes'), `🔔 ${n.message} · ${n.biz}`));
+}
 $('verify').onclick = async () => {
-  try { token = (await api('/auth/verify', 'POST', { phone: $('phone').value, code: $('code').value })).access;
-    $('login').hidden = true; $('main').hidden = false; loadHistory(); }
-  catch (e) { $('loginMsg').textContent = e.message; }
+  try {
+    const d = await api('/auth/verify', 'POST', { phone: $('phone').value, code: $('code').value });
+    token = d.access; $('login').hidden = true;
+    const socket = io({ auth: { token } }); // the server decides the room from the token
+    if (d.role === 'customer') { $('customer').hidden = false; loadCustomer(); socket.on('notification', loadCustomer); }
+    else { $('main').hidden = false; loadHistory(); socket.on('command', e => { $('status').textContent = STATUS[e.status] || e.status; }); }
+  } catch (e) { $('loginMsg').textContent = e.message; }
 };
 const line = (ul, text) => { const li = document.createElement('li'); li.textContent = text; ul.append(li); };
 const describe = a => ({
@@ -32,7 +44,13 @@ const describe = a => ({
 function showCard(d) {
   pendingId = d.id; $('transcript').textContent = '🗣️ ' + d.transcript + (d.english && d.english !== d.transcript ? '  →  ' + d.english : '');
   $('summary').replaceChildren(); d.actions.forEach(a => describe(a).forEach(t => line($('summary'), t)));
-  $('card').hidden = false; $('status').textContent = 'Ready to confirm [' + d.source + ']';
+  $('choices').replaceChildren(); $('confirm').hidden = !!d.choose; $('card').hidden = false;
+  if (d.choose) { // two customers with the same name: the owner taps the right one
+    $('status').textContent = 'Which ' + d.choose.name + '?';
+    d.choose.options.forEach(o => { const b = document.createElement('button'); b.textContent = `👤 ${o.name} 📞 ${o.phone || ''}`;
+      b.onclick = async () => { try { showCard(await api(`/commands/${d.id}/choose`, 'POST', { customerId: o.id })); } catch (e) { $('status').textContent = '⚠️ ' + e.message; } };
+      $('choices').append(b); });
+  } else $('status').textContent = 'Ready to confirm' + (d.source ? ' [' + d.source + ']' : '');
 }
 async function loadHistory() {
   const list = await api('/commands/invoices'); $('history').replaceChildren();

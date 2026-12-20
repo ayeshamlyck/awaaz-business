@@ -19,3 +19,4 @@ export const Counter = scoped('Counter', { key: String, value: Number }, { key: 
 export const Command = scoped('Command', { transcript: String, actions: [Schema.Types.Mixed], status: String, expiresAt: Date });
 export const Product = scoped('Product', { name: String, quantity: { type: Number, default: 0 }, price: Number }, { name: 1 });
 export const Notification = scoped('Notification', { customerId: Schema.Types.ObjectId, kind: String, message: String, amount: Number });
+export const Payment = scoped('Payment', { customerId: Schema.Types.ObjectId, invoiceId: Schema.Types.ObjectId, amount: Number });

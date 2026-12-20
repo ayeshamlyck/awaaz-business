@@ -9,7 +9,7 @@ const hash = v => createHmac('sha256', process.env.ACCESS_SECRET).update(v).dige
 const validPhone = p => /^03\d{9}$/.test(p ?? '');
 const sender = { send: (phone, code) => console.log(`OTP for ****${phone.slice(-4)}: ${code}`) }; // swap for SMS later
 const tokens = u => {
-  const claims = { sub: String(u._id), role: u.role, tenantId: String(u.tenantId) };
+  const claims = { sub: String(u._id), role: u.role, phone: u.phone, ...(u.tenantId ? { tenantId: String(u.tenantId) } : {}) };
   return { access: jwt.sign(claims, process.env.ACCESS_SECRET, { expiresIn: '15m' }),
     refresh: jwt.sign(claims, process.env.REFRESH_SECRET, { expiresIn: '7d' }) };
 };
@@ -28,8 +28,12 @@ auth.post('/verify', async (req, res) => {
   const otp = await Otp.findOneAndUpdate({ phone, attempts: { $lt: 5 }, expiresAt: { $gt: new Date() } }, { $inc: { attempts: 1 } });
   if (!otp || otp.hash !== hash(phone + code)) return res.status(401).json({ error: 'Wrong or expired code' });
   await otp.deleteOne();
-  const user = await User.findOne({ phone }) ?? await User.create({ phone, role: 'owner', tenantId: new mongoose.Types.ObjectId() });
-  res.json(tokens(user));
+  let user = await User.findOne({ phone });
+  if (!user) { // a number that some business already added as a customer logs in as a customer; any other number starts a new business
+    const isCustomer = await mongoose.connection.collection('customers').countDocuments({ phone }) > 0;
+    user = await User.create(isCustomer ? { phone, role: 'customer' } : { phone, role: 'owner', tenantId: new mongoose.Types.ObjectId() });
+  }
+  res.json({ ...tokens(user), role: user.role });
 });
 // Tenant comes only from the verified token
 export const requireRole = role => (req, res, next) => {
@@ -37,5 +41,7 @@ export const requireRole = role => (req, res, next) => {
   try { user = jwt.verify(req.headers.authorization?.split(' ')[1], process.env.ACCESS_SECRET); }
   catch { return res.status(401).json({ error: 'Login required' }); }
   if (user.role !== role) return res.status(403).json({ error: 'Forbidden' });
+  req.user = user;
+  if (role === 'customer') return next();
   runAsTenant(user.tenantId, next);
 };
