@@ -13,7 +13,9 @@ export const Otp = model('Otp', new Schema({ phone: { type: String, unique: true
 // Per business
 export const Customer = scoped('Customer', { name: String, phone: String }, { phone: 1 });
 export const Invoice = scoped('Invoice', { number: Number, customerId: Schema.Types.ObjectId,
-  items: [{ name: String, amount: Number }], total: Number, paid: { type: Number, default: 0 },
+  items: [{ name: String, amount: Number }], total: Number, paid: { type: Number, default: 0 }, discount: { type: Number, default: 0 },
   status: { type: String, default: 'unpaid' } }, { number: 1 });
 export const Counter = scoped('Counter', { key: String, value: Number }, { key: 1 });
 export const Command = scoped('Command', { transcript: String, actions: [Schema.Types.Mixed], status: String, expiresAt: Date });
+export const Product = scoped('Product', { name: String, quantity: { type: Number, default: 0 }, price: Number }, { name: 1 });
+export const Notification = scoped('Notification', { customerId: Schema.Types.ObjectId, kind: String, message: String, amount: Number });

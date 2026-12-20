@@ -17,3 +17,9 @@ test('LLM output is validated, and unknown actions are rejected', async () => {
   assert.equal(Actions.safeParse(r.actions).success, false); // whole list rejected because of the unknown action
   delete process.env.GROQ_API_KEY;
 });
+test('new actions: valid ones pass, bad ones are rejected', () => {
+  assert.equal(Actions.safeParse([{ type: 'add_stock', item: 'tea', quantity: 50, price: 400 }, { type: 'query', what: 'who_owes' }]).success, true);
+  assert.equal(Actions.safeParse([{ type: 'query', what: 'delete_all' }]).success, false);
+  assert.equal(Actions.safeParse([{ type: 'add_stock', item: 'tea', quantity: -5 }]).success, false);
+  assert.equal(Actions.parse([{ type: 'create_invoice', customer: 'A', amount: 5 }])[0].item, 'General');
+});

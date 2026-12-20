@@ -24,6 +24,10 @@ const describe = a => ({
   create_customer: [`👤 ${a.name}`, `📞 ${a.phone}`],
   create_invoice: [`🧾 Rs. ${a.amount}`, `👤 ${a.customer}`, `📦 ${a.item}`],
   record_payment: [`💵 Rs. ${a.amount}`, `👤 ${a.customer}`],
+  add_stock: [`📦 ${a.item}`, `🔢 ${a.quantity}`, ...(a.price ? [`💰 Rs. ${a.price}`] : [])],
+  send_reminder: [`🔔 ${a.customer}`],
+  apply_discount: [`🏷️ Rs. ${a.amount} off`, `👤 ${a.customer}`],
+  query: [`❓ ${{ sales_today: 'Sales today', who_owes: 'Who owes me money', best_customer: 'Best customer this month' }[a.what]}`],
 }[a.type]);
 function showCard(d) {
   pendingId = d.id; $('transcript').textContent = '🗣️ ' + d.transcript + (d.english && d.english !== d.transcript ? '  →  ' + d.english : '');
@@ -56,7 +60,7 @@ $('mic').onclick = async () => {
 };
 async function decide(kind) {
   try { const d = await api(`/commands/${pendingId}/${kind}`, 'POST');
-    $('status').textContent = kind === 'confirm' ? (d.status === 'done' ? '✅ Done' : '⚠️ ' + d.results.join(', ')) : 'Cancelled';
+    $('status').textContent = kind === 'confirm' ? (d.status === 'done' ? '✅ ' + d.results.join(' • ') : '⚠️ ' + d.results.join(', ')) : 'Cancelled';
     $('card').hidden = true; loadHistory(); }
   catch (e) { $('status').textContent = '⚠️ ' + e.message; }
 }

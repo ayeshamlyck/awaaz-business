@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import { transcribe, LANGS } from './stt.js';
 import { interpret } from './llm.js';
 import { Actions, mockInterpret } from './actions.js';
-import { Command, Customer, Invoice, Counter } from './models.js';
+import { Command, Customer, Invoice, Counter, Product, Notification } from './models.js';
 export const commands = Router();
 // transcript = what the owner said (own language); english = translation that we interpret
 async function createCommand(english, res, transcript = english) {
@@ -34,9 +34,46 @@ async function findCustomer(name) {
   if (list.length !== 1) throw new Error(list.length ? `Which ${name}?` : `Add customer ${name} first`);
   return list[0];
 }
+// Read-only answers from this business's own data (tenant filter is added automatically)
+async function report(what) {
+  const day = new Date(); day.setHours(0, 0, 0, 0);
+  const month = new Date(day); month.setDate(1);
+  if (what === 'sales_today') {
+    const [r] = await Invoice.aggregate([{ $match: { createdAt: { $gte: day } } }, { $group: { _id: null, t: { $sum: '$total' } } }]);
+    return `Sales today: Rs. ${r?.t ?? 0}`;
+  }
+  const owes = what === 'who_owes';
+  const rows = await Invoice.aggregate([{ $match: owes ? { status: { $ne: 'paid' } } : { createdAt: { $gte: month } } },
+    { $group: { _id: '$customerId', t: { $sum: owes ? { $subtract: ['$total', '$paid'] } : '$total' } } }, { $sort: { t: -1 } }, { $limit: 5 }]);
+  if (!rows.length) return owes ? 'Nobody owes you money' : 'No sales this month';
+  const names = new Map((await Customer.find({ _id: { $in: rows.map(r => r._id) } })).map(c => [String(c._id), c.name]));
+  return (owes ? 'Owes you: ' : 'Best customers: ') + rows.map(r => `${names.get(String(r._id)) ?? '?'} Rs. ${r.t}`).join(' | ');
+}
 async function execute(a) {
   if (a.type === 'create_customer') { await Customer.create({ name: a.name, phone: a.phone }); return `Added ${a.name}`; }
+  if (a.type === 'add_stock') {
+    const p = await Product.findOneAndUpdate({ name: a.item }, { $inc: { quantity: a.quantity }, ...(a.price ? { $set: { price: a.price } } : {}) },
+      { upsert: true, returnDocument: 'after', collation: { locale: 'en', strength: 2 } });
+    return `${p.name}: ${p.quantity} in stock` + (p.price ? ` at Rs. ${p.price}` : '');
+  }
+  if (a.type === 'query') return report(a.what);
   const c = await findCustomer(a.customer);
+  if (a.type === 'send_reminder') {
+    const open = await Invoice.find({ customerId: c._id, status: { $ne: 'paid' } });
+    const due = open.reduce((n, i) => n + i.total - i.paid, 0);
+    if (!due) throw new Error(`${c.name} owes nothing`);
+    await Notification.create({ customerId: c._id, kind: 'reminder', message: `Reminder: Rs. ${due} is pending`, amount: due });
+    return `Reminder sent to ${c.name} (Rs. ${due})`;
+  }
+  if (a.type === 'apply_discount') {
+    const inv = await Invoice.findOne({ customerId: c._id, status: { $ne: 'paid' } }).sort({ number: -1 });
+    if (!inv) throw new Error(`${c.name} has no unpaid invoice`);
+    if (inv.total - a.amount < inv.paid) throw new Error('Discount is too big');
+    inv.total -= a.amount; inv.discount += a.amount;
+    inv.status = inv.paid === inv.total ? 'paid' : inv.paid > 0 ? 'partly_paid' : 'unpaid';
+    await inv.save();
+    return `Rs. ${a.amount} off invoice #${inv.number}`;
+  }
   if (a.type === 'create_invoice') {
     const n = await Counter.findOneAndUpdate({ key: 'invoice' }, { $inc: { value: 1 } }, { upsert: true, returnDocument: 'after' });
     await Invoice.create({ number: n.value, customerId: c._id, items: [{ name: a.item, amount: a.amount }], total: a.amount });

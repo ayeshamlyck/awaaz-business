@@ -3,8 +3,12 @@ const name = z.string().min(1).max(60);
 const amount = z.number().positive().max(10_000_000);
 export const Action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('create_customer'), name, phone: z.string().regex(/^03\d{9}$/) }),
-  z.strictObject({ type: z.literal('create_invoice'), customer: name, amount, item: z.string().min(1).max(100) }),
+  z.strictObject({ type: z.literal('create_invoice'), customer: name, amount, item: z.string().min(1).max(100).default('General') }),
   z.strictObject({ type: z.literal('record_payment'), customer: name, amount }),
+  z.strictObject({ type: z.literal('add_stock'), item: name, quantity: z.number().int().positive().max(100000), price: amount.optional() }),
+  z.strictObject({ type: z.literal('send_reminder'), customer: name }),
+  z.strictObject({ type: z.literal('apply_discount'), customer: name, amount }),
+  z.strictObject({ type: z.literal('query'), what: z.enum(['sales_today', 'who_owes', 'best_customer']) }),
 ]);
 export const Actions = z.array(Action).min(1).max(5);
 // MOCK stand-in for the AI stage: simple English patterns only.
