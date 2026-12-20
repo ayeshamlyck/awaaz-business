@@ -8,3 +8,12 @@ test('invoice sentence becomes a valid action', () => {
 });
 test('unrelated speech is rejected', () => assert.equal(Actions.safeParse(mockInterpret('Nice weather')).success, false));
 test('query without tenant is refused', async () => { await assert.rejects(Invoice.find().exec(), /No tenant/); });
+test('LLM output is validated, and unknown actions are rejected', async () => {
+  const { interpret } = await import('../src/llm.js');
+  process.env.GROQ_API_KEY = 'test';
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content:
+    JSON.stringify({ actions: [{ type: 'delete_everything' }, { type: 'record_payment', customer: 'Ahmed', amount: 2000 }], question: null }) } }] }) });
+  const r = await interpret('x');
+  assert.equal(Actions.safeParse(r.actions).success, false); // whole list rejected because of the unknown action
+  delete process.env.GROQ_API_KEY;
+});

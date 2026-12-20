@@ -6,7 +6,7 @@ async function api(path, method = 'GET', body, raw) {
   if (body && !raw) headers['Content-Type'] = 'application/json';
   const r = await fetch(path, { method, headers, body: raw ? body : body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((d.error || 'Something went wrong') + (d.heard ? ` (heard: "${d.heard}")` : ''));
+  if (!r.ok) throw new Error((d.error || 'Something went wrong') + (d.heard ? ` (heard: "${d.heard}")` : '') + (d.source ? ` [${d.source}]` : ''));
   return d;
 }
 $('sendCode').onclick = async () => {
@@ -28,7 +28,7 @@ const describe = a => ({
 function showCard(d) {
   pendingId = d.id; $('transcript').textContent = '🗣️ ' + d.transcript + (d.english && d.english !== d.transcript ? '  →  ' + d.english : '');
   $('summary').replaceChildren(); d.actions.forEach(a => describe(a).forEach(t => line($('summary'), t)));
-  $('card').hidden = false; $('status').textContent = 'Ready to confirm';
+  $('card').hidden = false; $('status').textContent = 'Ready to confirm [' + d.source + ']';
 }
 async function loadHistory() {
   const list = await api('/commands/invoices'); $('history').replaceChildren();

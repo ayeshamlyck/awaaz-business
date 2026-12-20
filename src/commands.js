@@ -1,14 +1,20 @@
 import express, { Router } from 'express';
 import { transcribe, LANGS } from './stt.js';
+import { interpret } from './llm.js';
 import { Actions, mockInterpret } from './actions.js';
 import { Command, Customer, Invoice, Counter } from './models.js';
 export const commands = Router();
 // transcript = what the owner said (own language); english = translation that we interpret
 async function createCommand(english, res, transcript = english) {
-  const parsed = Actions.safeParse(mockInterpret(english));
-  if (!parsed.success) return res.status(422).json({ error: 'I cannot understand or do this yet. Please repeat with all details.', heard: transcript + ' → ' + english });
+  const r = await interpret(english);
+  if (r.question) return res.status(422).json({ error: r.question, heard: transcript, source: r.source }); // ask for the missing detail
+  const parsed = Actions.safeParse(r.actions); // strict schema: unknown actions can never pass
+  if (!parsed.success) {
+    console.log(JSON.stringify({ event: 'unsupported_or_unclear_request', source: r.source })); // logged, never guessed
+    return res.status(422).json({ error: r.actions.length ? 'I did not understand all the details. Please repeat.' : 'I cannot do this yet.', heard: transcript, source: r.source });
+  }
   const cmd = await Command.create({ transcript, actions: parsed.data, status: 'pending', expiresAt: new Date(Date.now() + 2 * 60_000) });
-  res.json({ id: cmd.id, transcript, english, actions: parsed.data });
+  res.json({ id: cmd.id, transcript, english, actions: parsed.data, source: r.source });
 }
 commands.post('/text', (req, res) => createCommand(String(req.body?.text ?? '').slice(0, 500), res));
 // Audio: max 1 MB, must look like WebM, language must be supported.

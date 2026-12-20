@@ -11,7 +11,9 @@ text = " ".join(s.text.strip() for s in segs).strip()
 # confidence = average word probability, taken from the segments' log-probabilities
 conf = math.exp(sum(s.avg_logprob for s in segs) / len(segs)) if segs else 0.0
 eng = ""
-if text:
+# With a Groq key the LLM reads the original text, so the weak translation pass is skipped
+if text and not os.environ.get("GROQ_API_KEY"):
     es, _ = model.transcribe(path, language=lang, task="translate", beam_size=1)
     eng = " ".join(s.text.strip() for s in es).strip()
+eng = eng or text
 print(json.dumps({"transcript": text, "english": eng, "confidence": round(conf, 2)}, ensure_ascii=False))
