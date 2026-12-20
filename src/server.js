@@ -1,0 +1,14 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import mongoose from 'mongoose';
+import { auth, requireRole } from './auth.js';
+import { commands } from './commands.js';
+for (const k of ['MONGO_URL', 'ACCESS_SECRET', 'REFRESH_SECRET']) if (!process.env[k]) throw new Error(`Missing ${k}`);
+const app = express();
+app.use(helmet(), cors({ origin: process.env.CORS_ORIGIN }), express.json({ limit: '20kb' }));
+app.use('/auth', auth);
+app.use('/commands', requireRole('owner'), commands);
+app.use((err, req, res, next) => { console.error(err.message); res.status(500).json({ error: 'Something went wrong' }); });
+await mongoose.connect(process.env.MONGO_URL);
+app.listen(process.env.PORT || 3000, () => console.log('API running'));
