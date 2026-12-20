@@ -1,2 +1,4 @@
 node_modules
 .env
+speech/venv
+__pycache__

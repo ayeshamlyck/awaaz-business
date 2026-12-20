@@ -6,7 +6,7 @@ async function api(path, method = 'GET', body, raw) {
   if (body && !raw) headers['Content-Type'] = 'application/json';
   const r = await fetch(path, { method, headers, body: raw ? body : body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || 'Something went wrong');
+  if (!r.ok) throw new Error((d.error || 'Something went wrong') + (d.heard ? ` (heard: "${d.heard}")` : ''));
   return d;
 }
 $('sendCode').onclick = async () => {
@@ -26,7 +26,7 @@ const describe = a => ({
   record_payment: [`💵 Rs. ${a.amount}`, `👤 ${a.customer}`],
 }[a.type]);
 function showCard(d) {
-  pendingId = d.id; $('transcript').textContent = '🗣️ ' + d.transcript;
+  pendingId = d.id; $('transcript').textContent = '🗣️ ' + d.transcript + (d.english && d.english !== d.transcript ? '  →  ' + d.english : '');
   $('summary').replaceChildren(); d.actions.forEach(a => describe(a).forEach(t => line($('summary'), t)));
   $('card').hidden = false; $('status').textContent = 'Ready to confirm';
 }
@@ -48,7 +48,7 @@ $('mic').onclick = async () => {
     recorder.onstop = () => {
       stream.getTracks().forEach(t => t.stop()); clearTimeout(timer);
       $('mic').classList.remove('rec'); recorder = null;
-      handle(api('/commands/audio', 'POST', new Blob(chunks, { type: 'audio/webm' }), true));
+      handle(api('/commands/audio?lang=' + $('lang').value, 'POST', new Blob(chunks, { type: 'audio/webm' }), true));
     };
     const timer = setTimeout(() => recorder?.stop(), 15000); // max 15 seconds
     recorder.start(); $('mic').classList.add('rec'); $('status').textContent = 'Listening... tap to stop';

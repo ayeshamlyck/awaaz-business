@@ -1,20 +1,27 @@
 import express, { Router } from 'express';
+import { transcribe, LANGS } from './stt.js';
 import { Actions, mockInterpret } from './actions.js';
 import { Command, Customer, Invoice, Counter } from './models.js';
 export const commands = Router();
-async function createCommand(transcript, res) {
-  const parsed = Actions.safeParse(mockInterpret(transcript));
-  if (!parsed.success) return res.status(422).json({ error: 'I cannot understand or do this yet. Please repeat with all details.' });
+// transcript = what the owner said (own language); english = translation that we interpret
+async function createCommand(english, res, transcript = english) {
+  const parsed = Actions.safeParse(mockInterpret(english));
+  if (!parsed.success) return res.status(422).json({ error: 'I cannot understand or do this yet. Please repeat with all details.', heard: transcript + ' → ' + english });
   const cmd = await Command.create({ transcript, actions: parsed.data, status: 'pending', expiresAt: new Date(Date.now() + 2 * 60_000) });
-  res.json({ id: cmd.id, transcript, actions: parsed.data });
+  res.json({ id: cmd.id, transcript, english, actions: parsed.data });
 }
 commands.post('/text', (req, res) => createCommand(String(req.body?.text ?? '').slice(0, 500), res));
-// Audio: max 1 MB, must look like WebM. The audio is never saved (retention policy: deleted at once).
-const MOCK_TRANSCRIPT = 'Send an invoice of Rs. 5,000 to Mr. Ahmed for the sewing machine'; // replaced by real speech-to-text next step
-commands.post('/audio', express.raw({ type: 'audio/*', limit: '1mb' }), (req, res) => {
+// Audio: max 1 MB, must look like WebM, language must be supported.
+commands.post('/audio', express.raw({ type: 'audio/*', limit: '1mb' }), async (req, res) => {
   const ok = Buffer.isBuffer(req.body) && req.body.length > 100 && req.body.readUInt32BE(0) === 0x1a45dfa3;
   if (!ok) return res.status(400).json({ error: 'Audio not valid. Please try again.' });
-  createCommand(MOCK_TRANSCRIPT, res);
+  const lang = String(req.query.lang);
+  if (!LANGS.includes(lang)) return res.status(400).json({ error: 'Language not supported' });
+  let r;
+  try { r = await transcribe(req.body, lang); }
+  catch (e) { console.error('STT failed:', e.message); return res.status(502).json({ error: 'Speech service failed. Please try again.' }); }
+  if (!r.transcript || r.confidence < 0.25) return res.status(422).json({ error: 'I could not hear you clearly. Please repeat.' });
+  createCommand(r.english, res, r.transcript);
 });
 async function findCustomer(name) {
   const list = await Customer.find({ name }).collation({ locale: 'en', strength: 2 });
