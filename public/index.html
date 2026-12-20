@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Awaaz Business</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<section id="login">
+  <h1>🎙️ Awaaz Business</h1>
+  <input id="phone" inputmode="numeric" placeholder="03001234567">
+  <button id="sendCode">Send code</button>
+  <input id="code" inputmode="numeric" placeholder="6-digit code" hidden>
+  <button id="verify" hidden>Login</button>
+  <p id="loginMsg" class="msg"></p>
+</section>
+<section id="main" hidden>
+  <button id="mic" aria-label="Speak">🎤</button>
+  <p id="status" class="msg">Tap and speak</p>
+  <div id="card" hidden>
+    <p id="transcript"></p><ul id="summary"></ul>
+    <button id="confirm" class="ok">✅ Confirm</button>
+    <button id="cancel" class="no">❌ Cancel</button>
+  </div>
+  <details><summary>Testing: type instead</summary>
+    <input id="typed" placeholder="Ahmed has paid 2,000"><button id="sendTyped">Send</button></details>
+  <h2>🧾 Invoices</h2><ul id="history"></ul>
+</section>
+<script src="/app.js"></script>
+</body></html>

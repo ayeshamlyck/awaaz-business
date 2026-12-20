@@ -1,0 +1,9 @@
+body{font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;padding:16px;text-align:center}
+input,button{font-size:1.1rem;padding:12px;margin:6px 0;width:100%;box-sizing:border-box;border-radius:10px;border:1px solid #bbb}
+button{cursor:pointer;background:#eef}
+#mic{width:180px;height:180px;border-radius:50%;font-size:4rem;background:#1a73e8;border:0;margin:24px auto;display:block}
+#mic.rec{background:#d93025;animation:p 1s infinite}
+@keyframes p{50%{transform:scale(1.07)}}
+.ok{background:#1e8e3e;color:#fff;font-size:1.4rem}.no{background:#d93025;color:#fff}
+.msg{min-height:1.5em}#summary{list-style:none;padding:0;font-size:1.3rem;text-align:left}
+#history{list-style:none;padding:0;text-align:left}

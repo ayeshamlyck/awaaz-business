@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { createHmac, randomInt } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
-import { rateLimit } from 'express-rate-limit';
+import rateLimit from 'express-rate-limit';
 import { User, Otp } from './models.js';
 import { runAsTenant } from './tenant.js';
 const hash = v => createHmac('sha256', process.env.ACCESS_SECRET).update(v).digest('hex');

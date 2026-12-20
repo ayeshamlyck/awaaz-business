@@ -1,13 +1,20 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { Actions, mockInterpret } from './actions.js';
 import { Command, Customer, Invoice, Counter } from './models.js';
 export const commands = Router();
-commands.post('/text', async (req, res) => {
-  const transcript = String(req.body?.text ?? '').slice(0, 500);
+async function createCommand(transcript, res) {
   const parsed = Actions.safeParse(mockInterpret(transcript));
   if (!parsed.success) return res.status(422).json({ error: 'I cannot understand or do this yet. Please repeat with all details.' });
   const cmd = await Command.create({ transcript, actions: parsed.data, status: 'pending', expiresAt: new Date(Date.now() + 2 * 60_000) });
   res.json({ id: cmd.id, transcript, actions: parsed.data });
+}
+commands.post('/text', (req, res) => createCommand(String(req.body?.text ?? '').slice(0, 500), res));
+// Audio: max 1 MB, must look like WebM. The audio is never saved (retention policy: deleted at once).
+const MOCK_TRANSCRIPT = 'Send an invoice of Rs. 5,000 to Mr. Ahmed for the sewing machine'; // replaced by real speech-to-text next step
+commands.post('/audio', express.raw({ type: 'audio/*', limit: '1mb' }), (req, res) => {
+  const ok = Buffer.isBuffer(req.body) && req.body.length > 100 && req.body.readUInt32BE(0) === 0x1a45dfa3;
+  if (!ok) return res.status(400).json({ error: 'Audio not valid. Please try again.' });
+  createCommand(MOCK_TRANSCRIPT, res);
 });
 async function findCustomer(name) {
   const list = await Customer.find({ name }).collation({ locale: 'en', strength: 2 });
