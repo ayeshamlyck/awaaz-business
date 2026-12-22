@@ -11,8 +11,15 @@
   <button id="verify" hidden>Login</button>
   <p id="loginMsg" class="msg"></p>
 </section>
+<section id="onboard" hidden>
+  <h1>🌐</h1>
+  <div id="langs"><button data-l="ur">اردو</button><button data-l="pa">پنجابی</button><button data-l="ps">پښتو</button><button data-l="sd">سنڌي</button><button data-l="skr">سرائیکی</button></div>
+  <div id="nameStep" hidden><h2>🏪 🗣️</h2><button id="nameMic" aria-label="Say your business name">🎤</button></div>
+  <p id="obMsg" class="msg"></p>
+</section>
 <section id="main" hidden>
-  <select id="lang"><option value="ur">اردو</option><option value="pa">پنجابی</option><option value="ps">پښتو</option><option value="sd">سنڌي</option></select>
+  <select id="lang"><option value="ur">اردو</option><option value="pa">پنجابی</option><option value="ps">پښتو</option><option value="sd">سنڌي</option><option value="skr">سرائیکی</option></select>
+  <p id="today" class="msg"></p>
   <button id="mic" aria-label="Speak">🎤</button>
   <p id="status" class="msg">Tap and speak</p>
   <div id="card" hidden>

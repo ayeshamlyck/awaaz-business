@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Awaaz evaluation</title><link rel="stylesheet" href="/style.css">
+<style>td,th{border:1px solid #ccc;padding:4px}table{border-collapse:collapse;margin:auto}.row{border:1px solid #ddd;border-radius:8px;margin:8px 0;padding:8px;text-align:left}.row button{width:auto}.row input{width:auto}pre{white-space:pre-wrap;font-size:.8rem}</style></head>
+<body>
+<section id="login"><h1>Evaluation</h1><input id="phone" placeholder="03001234567"><button id="sendCode">Send code</button>
+<input id="code" placeholder="code"><button id="verify">Login</button><p id="msg" class="msg"></p></section>
+<section id="app" hidden>
+  <select id="lang"><option value="ur">اردو</option><option value="pa">پنجابی</option><option value="ps">پښتو</option><option value="sd">سنڌي</option><option value="skr">سرائیکی</option></select>
+  <div id="rows"></div>
+  <h2>Results</h2><table id="sum"></table><br><button id="csv">⬇️ Download CSV</button>
+</section>
+<script src="/eval.js"></script></body></html>

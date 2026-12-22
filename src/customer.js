@@ -1,7 +1,7 @@
 // Customer role: sees ONLY records that carry their own verified phone number, across the businesses that added them.
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import { Invoice, Payment, Notification } from './models.js';
+import { Invoice, Payment, Notification, Business } from './models.js';
 import { runAsTenant } from './tenant.js';
 export const customer = Router();
 customer.get('/me', async (req, res) => {
@@ -9,7 +9,7 @@ customer.get('/me', async (req, res) => {
   const records = await mongoose.connection.collection('customers').find({ phone: req.user.phone }).toArray();
   const out = { invoices: [], payments: [], notifications: [] };
   for (const r of records) {
-    const biz = 'Business ' + String(r.tenantId).slice(-4);
+    const biz = (await Business.findOne({ tenantId: r.tenantId }))?.name || 'Business ' + String(r.tenantId).slice(-4);
     await runAsTenant(String(r.tenantId), async () => {
       const inv = await Invoice.find({ customerId: r._id }).sort({ number: -1 }).limit(50);
       const pay = await Payment.find({ customerId: r._id }).sort({ createdAt: -1 }).limit(50);

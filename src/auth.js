@@ -35,6 +35,14 @@ auth.post('/verify', async (req, res) => {
   }
   res.json({ ...tokens(user), role: user.role });
 });
+auth.post('/refresh', async (req, res) => {
+  try {
+    const c = jwt.verify(String(req.body?.refresh), process.env.REFRESH_SECRET);
+    const u = await User.findById(c.sub);
+    if (!u) throw new Error('gone');
+    res.json({ access: tokens(u).access });
+  } catch { res.status(401).json({ error: 'Login required' }); }
+});
 // Tenant comes only from the verified token
 export const requireRole = role => (req, res, next) => {
   let user;

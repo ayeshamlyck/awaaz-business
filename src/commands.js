@@ -1,6 +1,13 @@
 import express, { Router } from 'express';
 import { transcribe, LANGS } from './stt.js';
 import { interpret } from './llm.js';
+import mongoose from 'mongoose';
+import os from 'node:os';
+import path from 'node:path';
+import { mkdir, writeFile, rm } from 'node:fs/promises';
+import { publish } from './kafka.js';
+import { dashboard, invalidate } from './cache.js';
+import { onDomainEvent } from './notify.js';
 import { Actions, mockInterpret } from './actions.js';
 import { Command, Customer, Invoice, Counter, Product, Notification, Payment } from './models.js';
 import { currentTenant } from './tenant.js';
@@ -17,19 +24,23 @@ async function ambiguous(actions) {
   }
   return null;
 }
-async function createCommand(english, res, transcript = english) {
+export async function buildCommand(english, transcript, lang, _id) {
   live('understanding');
-  const r = await interpret(english);
-  if (r.question) return res.status(422).json({ error: r.question, heard: transcript, source: r.source }); // ask for the missing detail
+  const r = await interpret(english, lang);
+  if (r.question) return { status: 422, body: { error: r.question, heard: transcript, source: r.source } }; // ask for the missing detail
   const parsed = Actions.safeParse(r.actions); // strict schema: unknown actions can never pass
   if (!parsed.success) {
     console.log(JSON.stringify({ event: 'unsupported_or_unclear_request', source: r.source })); // logged, never guessed
-    return res.status(422).json({ error: r.actions.length ? 'I did not understand all the details. Please repeat.' : 'I cannot do this yet.', heard: transcript, source: r.source });
+    return { status: 422, body: { error: r.actions.length ? 'I did not understand all the details. Please repeat.' : 'I cannot do this yet.', heard: transcript, source: r.source } };
   }
   const choose = await ambiguous(parsed.data);
-  const cmd = await Command.create({ transcript, actions: parsed.data, status: choose ? 'needs_choice' : 'pending', expiresAt: new Date(Date.now() + 2 * 60_000) });
+  const cmd = await Command.create({ ...(_id ? { _id } : {}), transcript, actions: parsed.data, status: choose ? 'needs_choice' : 'pending', expiresAt: new Date(Date.now() + 2 * 60_000) });
   live('ready', cmd.id);
-  res.json({ id: cmd.id, transcript, english, actions: parsed.data, source: r.source, choose });
+  return { status: 200, body: { id: cmd.id, transcript, english, actions: parsed.data, source: r.source, choose } };
+}
+async function createCommand(english, res, transcript = english, lang) {
+  const { status, body } = await buildCommand(english, transcript, lang);
+  res.status(status).json(body);
 }
 // The owner picks which customer was meant (two customers with the same name)
 commands.post('/:id/choose', async (req, res) => {
@@ -45,17 +56,22 @@ commands.post('/:id/choose', async (req, res) => {
   res.json({ id: cmd.id, transcript: cmd.transcript, actions: cmd.actions, choose });
 });
 commands.post('/text', (req, res) => createCommand(String(req.body?.text ?? '').slice(0, 500), res));
-// Audio: max 1 MB, must look like WebM, language must be supported.
+// Audio: max 1 MB, must look like WebM. The API stores it briefly and publishes an event; the pipeline worker does the AI stages.
 commands.post('/audio', express.raw({ type: 'audio/*', limit: '1mb' }), async (req, res) => {
   const ok = Buffer.isBuffer(req.body) && req.body.length > 100 && req.body.readUInt32BE(0) === 0x1a45dfa3;
   if (!ok) return res.status(400).json({ error: 'Audio not valid. Please try again.' });
   const lang = String(req.query.lang);
   if (!LANGS.includes(lang)) return res.status(400).json({ error: 'Language not supported' });
-  let r;
-  try { r = await transcribe(req.body, lang); }
-  catch (e) { console.error('STT failed:', e.message); return res.status(502).json({ error: 'Speech service failed. Please try again.' }); }
-  if (!r.transcript || r.confidence < 0.25) return res.status(422).json({ error: 'I could not hear you clearly. Please repeat.' });
-  createCommand(r.english, res, r.transcript);
+  const commandId = new mongoose.Types.ObjectId().toString();
+  const file = path.join(os.tmpdir(), 'awaaz-audio', commandId + '.webm');
+  try {
+    await mkdir(path.dirname(file), { recursive: true }); await writeFile(file, req.body);
+    await publish('voice.command.received', currentTenant(), 'voice.command.received', { commandId, file, lang }, req.id);
+  } catch { // only voice fails when Kafka is down
+    await rm(file, { force: true });
+    return res.status(503).json({ error: 'Voice is temporarily unavailable. You can still use the other features.' });
+  }
+  res.status(202).json({ id: commandId });
 });
 async function findCustomer(name, id) {
   if (id) { const c = await Customer.findOne({ _id: id }); if (c) return c; throw new Error('Customer not found'); }
@@ -78,11 +94,8 @@ async function report(what) {
   const names = new Map((await Customer.find({ _id: { $in: rows.map(r => r._id) } })).map(c => [String(c._id), c.name]));
   return (owes ? 'Owes you: ' : 'Best customers: ') + rows.map(r => `${names.get(String(r._id)) ?? '?'} Rs. ${r.t}`).join(' | ');
 }
-async function notify(c, kind, message, amount) { // saved for the customer, and pushed live to their room
-  await Notification.create({ customerId: c._id, kind, message, amount });
-  emit(`customer:${c.phone}`, 'notification', { kind, message, amount });
-}
-async function execute(a) {
+function notify(out, c, kind, message, amount) { out.push({ customerId: String(c._id), phone: c.phone, kind, message, amount }); } // delivered later by the notifier
+async function execute(a, out = []) {
   if (a.type === 'create_customer') { await Customer.create({ name: a.name, phone: a.phone }); return `Added ${a.name}`; }
   if (a.type === 'add_stock') {
     const p = await Product.findOneAndUpdate({ name: a.item }, { $inc: { quantity: a.quantity }, ...(a.price ? { $set: { price: a.price } } : {}) },
@@ -95,7 +108,7 @@ async function execute(a) {
     const open = await Invoice.find({ customerId: c._id, status: { $ne: 'paid' } });
     const due = open.reduce((n, i) => n + i.total - i.paid, 0);
     if (!due) throw new Error(`${c.name} owes nothing`);
-    await notify(c, 'reminder', `Reminder: Rs. ${due} is pending`, due);
+    notify(out, c, 'reminder', `Reminder: Rs. ${due} is pending`, due);
     return `Reminder sent to ${c.name} (Rs. ${due})`;
   }
   if (a.type === 'apply_discount') {
@@ -110,7 +123,7 @@ async function execute(a) {
   if (a.type === 'create_invoice') {
     const n = await Counter.findOneAndUpdate({ key: 'invoice' }, { $inc: { value: 1 } }, { upsert: true, returnDocument: 'after' });
     await Invoice.create({ number: n.value, customerId: c._id, items: [{ name: a.item, amount: a.amount }], total: a.amount });
-    await notify(c, 'invoice', `New invoice #${n.value}: Rs. ${a.amount}`, a.amount);
+    notify(out, c, 'invoice', `New invoice #${n.value}: Rs. ${a.amount}`, a.amount);
     return `Invoice #${n.value} created`;
   }
   const open = await Invoice.find({ customerId: c._id, status: { $ne: 'paid' } }).sort({ number: 1 });
@@ -124,25 +137,56 @@ async function execute(a) {
     await inv.save();
     await Payment.create({ customerId: c._id, invoiceId: inv._id, amount: use });
   }
-  await notify(c, 'payment', `Payment of Rs. ${a.amount} received`, a.amount);
+  notify(out, c, 'payment', `Payment of Rs. ${a.amount} received`, a.amount);
   return 'Payment recorded';
 }
 commands.post(['/:id/confirm', '/:id/cancel'], handle);
-async function handle(req, res) {
-  const confirm = req.path.endsWith('/confirm');
-  // Atomic claim: a command can only run once, and not after it expires
-  const cmd = await Command.findOneAndUpdate({ _id: req.params.id, status: 'pending', expiresAt: { $gt: new Date() } },
-    { status: confirm ? 'running' : 'cancelled' });
-  if (!cmd) return res.status(409).json({ error: 'Expired or already handled' });
-  if (!confirm) return res.json({ cancelled: true });
-  const results = [];
-  let status = 'done';
+const EVT = { create_customer: 'customer.created', create_invoice: 'invoice.created', record_payment: 'payment.recorded', add_stock: 'stock.updated', send_reminder: 'reminder.sent', apply_discount: 'discount.applied' };
+async function runCommand(id) { // idempotent: only a command in status "running" can be executed, and only once
+  const cmd = await Command.findOne({ _id: id, status: 'running' });
+  if (!cmd) return null;
+  const results = [], events = []; let status = 'done';
   for (const a of cmd.actions) {
-    try { results.push(await execute(a)); }
+    const note = [];
+    try { const text = await execute(a, note); results.push(text); if (EVT[a.type]) events.push({ type: EVT[a.type], payload: { text, notice: note[0] || null } }); }
     catch (e) { results.push(e.message); status = 'failed'; break; }
   }
   await Command.updateOne({ _id: cmd._id }, { status });
-  live(status, cmd.id);
-  res.json({ status, results });
+  return { status, results, events };
 }
-commands.get('/invoices', async (req, res) => res.json(await Invoice.find().sort({ number: -1 }).limit(50)));
+export async function finishCommand(id, tenantId, requestId, viaKafka) {
+  const out = await runCommand(id);
+  if (!out) return { status: 'done', results: [] };
+  for (const ev of out.events) {
+    try { if (!viaKafka) throw new Error('inline'); await publish('domain.events', tenantId, ev.type, ev.payload, requestId); }
+    catch { await onDomainEvent(tenantId, ev.payload); } // Kafka down: deliver directly
+  }
+  await invalidate(tenantId);
+  live(out.status, id);
+  emit(`tenant:${tenantId}`, 'executed', { id, status: out.status, results: out.results });
+  return out;
+}
+async function handle(req, res) {
+  const confirm = req.path.endsWith('/confirm');
+  // Atomic claim: a command can only run once, and not after it expires
+  const cmd = await Command.findOneAndUpdate({ _id: req.params.id, status: 'pending', expiresAt: { $gt: new Date() } }, { status: confirm ? 'running' : 'cancelled' });
+  if (!cmd) return res.status(409).json({ error: 'Expired or already handled' });
+  if (!confirm) return res.json({ cancelled: true });
+  const tenantId = currentTenant();
+  try { await publish('command.confirmed', tenantId, 'command.confirmed', { commandId: cmd.id }, req.id); return res.status(202).json({ status: 'running', id: cmd.id }); }
+  catch { /* Kafka is down: run it directly so the rest of the app keeps working */ }
+  const out = await finishCommand(cmd.id, tenantId, req.id, false);
+  res.json({ status: out.status, results: out.results });
+}
+// One query for invoices + one for all their customer names (no N+1)
+commands.get('/invoices', async (req, res) => {
+  const inv = await Invoice.find().sort({ number: -1 }).limit(50).lean();
+  const names = new Map((await Customer.find({ _id: { $in: inv.map(i => i.customerId) } }).lean()).map(c => [String(c._id), c.name]));
+  res.json(inv.map(i => ({ ...i, customer: names.get(String(i.customerId)) ?? '?' })));
+});
+commands.get('/summary', async (req, res) => res.json(await dashboard(currentTenant(), async () => {
+  const day = new Date(); day.setHours(0, 0, 0, 0);
+  const [s] = await Invoice.aggregate([{ $match: { createdAt: { $gte: day } } }, { $group: { _id: null, t: { $sum: '$total' } } }]);
+  const [d] = await Invoice.aggregate([{ $match: { status: { $ne: 'paid' } } }, { $group: { _id: null, t: { $sum: { $subtract: ['$total', '$paid'] } } } }]);
+  return { salesToday: s?.t ?? 0, pendingDues: d?.t ?? 0 };
+})));

@@ -23,3 +23,24 @@ test('new actions: valid ones pass, bad ones are rejected', () => {
   assert.equal(Actions.safeParse([{ type: 'add_stock', item: 'tea', quantity: -5 }]).success, false);
   assert.equal(Actions.parse([{ type: 'create_invoice', customer: 'A', amount: 5 }])[0].item, 'General');
 });
+test('audio check: only WebM-looking files pass', async () => {
+  const { validAudio, LANGS } = await import('../src/stt.js');
+  const good = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(200)]);
+  assert.equal(validAudio(good), true);
+  assert.equal(validAudio(Buffer.alloc(200)), false);
+  assert.equal(LANGS.length >= 5, true);
+});
+test('Gurmukhi transcripts are converted to Urdu script; the original is kept for the interpreter', async () => {
+  process.env.GROQ_API_KEY = 'test';
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: 'احمد نوں پنج سو' } }] }) });
+  const { toShahmukhi } = await import('../src/llm.js');
+  assert.equal(await toShahmukhi('ਅਹਿਮਦ ਨੂੰ ਪੰਜ ਸੌ'), 'احمد نوں پنج سو');
+  delete process.env.GROQ_API_KEY;
+});
+test('dashboard cache falls back to the database when Redis is down', async () => {
+  const { dashboard, closeCache } = await import('../src/cache.js');
+  const r = await dashboard('t1', async () => ({ salesToday: 5 }));
+  assert.equal(r.salesToday, 5);
+  assert.match(r.cache, /bypass/);
+  closeCache();
+});
