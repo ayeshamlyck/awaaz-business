@@ -1,40 +1,39 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="ur" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Awaaz Business</title><link rel="stylesheet" href="/style.css"></head>
+<title>آواز بزنس</title><link rel="stylesheet" href="/style.css"></head>
 <body>
-<section id="login">
-  <h1>🎙️ Awaaz Business</h1>
-  <input id="phone" inputmode="numeric" placeholder="03001234567">
-  <button id="sendCode">Send code</button>
-  <input id="code" inputmode="numeric" placeholder="6-digit code" hidden>
-  <button id="verify" hidden>Login</button>
-  <p id="loginMsg" class="msg"></p>
+<header class="top"><h1 data-i18n="brand">آواز بزنس</h1><label><span class="sr" data-i18n="chooseLanguage">زبان منتخب کریں</span><select id="lang"><option value="ur">اردو</option><option value="pa">پنجابی</option><option value="ps">پښتو</option><option value="sd">سنڌي</option><option value="skr">سرائیکی</option></select></label></header>
+<section id="login" class="panel">
+  <label for="phone" data-i18n="phone">موبائل نمبر</label>
+  <input id="phone" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="03001234567" dir="ltr">
+  <button id="sendCode" data-i18n="sendCode">کوڈ بھیجیں</button>
+  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-placeholder="otp" hidden dir="ltr">
+  <button id="verify" data-i18n="login" hidden>داخل ہوں</button>
+  <p id="loginMsg" class="msg" role="status"></p>
 </section>
-<section id="onboard" hidden>
-  <h1>🌐</h1>
+<section id="onboard" class="panel" hidden>
+  <h2 data-i18n="chooseLanguage">زبان منتخب کریں</h2>
   <div id="langs"><button data-l="ur">اردو</button><button data-l="pa">پنجابی</button><button data-l="ps">پښتو</button><button data-l="sd">سنڌي</button><button data-l="skr">سرائیکی</button></div>
-  <div id="nameStep" hidden><h2>🏪 🗣️</h2><button id="nameMic" aria-label="Say your business name">🎤</button></div>
-  <p id="obMsg" class="msg"></p>
+  <div id="nameStep" hidden><h2 data-i18n="businessName">اپنے کاروبار کا نام بولیں</h2><button id="nameMic" data-aria="businessName">🎤</button></div>
+  <p id="obMsg" class="msg" role="status"></p>
 </section>
 <section id="main" hidden>
-  <select id="lang"><option value="ur">اردو</option><option value="pa">پنجابی</option><option value="ps">پښتو</option><option value="sd">سنڌي</option><option value="skr">سرائیکی</option></select>
-  <p id="today" class="msg"></p>
-  <button id="mic" aria-label="Speak">🎤</button>
-  <p id="status" class="msg">Tap and speak</p>
-  <div id="card" hidden>
-    <p id="transcript"></p><div id="choices"></div><ul id="summary"></ul>
-    <button id="confirm" class="ok">✅ Confirm</button>
-    <button id="cancel" class="no">❌ Cancel</button>
+  <div id="today" class="panel totals"><div class="totals-row"><div><small data-i18n="sales_today"></small><strong id="sales">—</strong></div><div><small data-i18n="dues"></small><strong id="dues">—</strong></div></div><small id="cacheStatus"></small></div>
+  <div class="panel voice"><button id="mic" data-aria="tapSpeak">🎤</button>
+    <p id="status" class="msg" role="status">دبائیں اور بولیں</p>
+    <div id="card" hidden><p id="transcript" dir="auto"></p><div id="choices"></div><ul id="summary"></ul>
+      <button id="confirm" class="ok" data-i18n="confirm">تصدیق کریں</button>
+      <button id="cancel" class="no" data-i18n="cancel">منسوخ کریں</button>
+    </div>
   </div>
-  <details><summary>Testing: type instead</summary>
-    <input id="typed" placeholder="Ahmed has paid 2,000"><button id="sendTyped">Send</button></details>
-  <h2>🧾 Invoices</h2><ul id="history"></ul>
+  <details class="panel"><summary data-i18n="testing">آزمائش: لکھ کر</summary><input id="typed" placeholder="" dir="auto"><button id="sendTyped" data-i18n="send">بھیجیں</button></details>
+  <div class="panel"><h2>🧾 <span data-i18n="invoices"></span></h2><ul id="history"></ul></div>
+  <div class="panel"><h2>🕘 <span data-i18n="history"></span></h2><ul id="commandHistory"></ul></div>
 </section>
-<section id="customer" hidden>
-  <h1>📱 My bills</h1><h2>🔔 Notifications</h2><ul id="notes"></ul>
-  <h2>🧾 Invoices</h2><ul id="myInvoices"></ul><h2>💵 Payments</h2><ul id="myPayments"></ul>
+<section id="customer" class="panel" hidden>
+  <h2 data-i18n="myBills"></h2><h3>🔔 <span data-i18n="notifications"></span></h3><ul id="notes"></ul>
+  <h3>🧾 <span data-i18n="invoices"></span></h3><ul id="myInvoices"></ul><h3>💵 <span data-i18n="payments"></span></h3><ul id="myPayments"></ul>
 </section>
-<script src="/socket.io/socket.io.js"></script>
-<script src="/app.js"></script>
+<script src="/socket.io/socket.io.js"></script><script type="module" src="/app.js"></script>
 </body></html>

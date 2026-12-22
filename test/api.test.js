@@ -91,11 +91,16 @@ test('all seven action types work after confirmation, and the customer can read 
   assert.equal(portal.payments.length, 1);
   assert.ok(portal.notifications.length >= 3);
   await get(customer, '/commands/invoices').expect(403);
+  await get(customer, '/commands/history').expect(403);
+  const history = (await get(owner, '/commands/history').expect(200)).body;
+  assert.equal(history.length, 7);
+  assert.ok(history.every(x => x.status === 'done' && x.transcript));
 });
 test('tenant isolation: independent lists, forbidden command IDs, spoofed header, context refusal, immutable tenant field', async () => {
   const first = (await get(owner, '/commands/invoices').expect(200)).body;
   assert.equal(first.length, 1);
   assert.equal((await get(second, '/commands/invoices').expect(200)).body.length, 0);
+  assert.deepEqual((await get(second, '/commands/history').expect(200)).body, []);
   const cmd = await pending(owner, 'Ahmed has paid 100');
   await post(second, '/commands/' + cmd.id + '/confirm').expect(409);
   await post(second, '/commands/' + cmd.id + '/cancel').expect(409);
@@ -116,6 +121,10 @@ test('tenant isolation: same phone permitted per business and customer only sees
   assert.equal((await get(owner, '/commands/invoices').expect(200)).body.length, 1);
   assert.equal((await get(customer, '/customer/me').expect(200)).body.invoices.length, 2);
   await post(owner, '/commands/text', { text: 'Send an invoice of Rs. 100 to Nobody for a test' }).expect(422);
+  const history = (await get(owner, '/commands/history').expect(200)).body;
+  assert.ok(history.some(x => x.status === 'rejected' && x.errorCode === 'unknown_customer'));
+  assert.ok(history.some(x => x.status === 'cancelled'));
+  assert.equal((await get(second, '/commands/history').expect(200)).body.length, 2);
 });
 test('headers, request id, audio upload limits and error handling', async () => {
   const h = await request(app).get('/health').expect(200);

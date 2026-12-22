@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "node --env-file=.env src/server.js",
-    "test": "node --test test/basic.test.js test/security.test.js test/health.test.js",
+    "test": "node --test test/basic.test.js test/security.test.js test/health.test.js test/translation.test.js",
     "check-llm": "node --env-file=.env scripts/check-llm.js",
     "explain": "node --env-file=.env scripts/explain.js",
     "test:api": "node --test test/api.test.js",

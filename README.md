@@ -58,3 +58,8 @@ Check staged filenames before committing. If .env is tracked or secrets appear i
 - Audio uploads retain raw audio only temporarily. The worker normally deletes a recording after processing; the server periodically removes leftover command audio older than 15 minutes. Audio uploaded for speech recognition uses a 1 MB limit, WebM header checking and a 15-second browser recording cap. The current header check is not a full media decoder/duration validator.
 - Commands are atomically claimed before execution to prevent concurrent execution of the same command. A process crash during execution may still need manual recovery; DB changes and event publication are not a distributed transaction.
 - No ZAP scan result, live integration test result, or language evaluation accuracy is claimed until actually collected.
+
+
+### Step 14: multilingual interface and command evaluation
+
+The owner interface uses Urdu, Pakistani Punjabi, Pashto, Sindhi and Saraiki labels. Real voice commands pass through transcription, a separate English translation stage, strict interpretation and owner confirmation. Recent commands are scoped to the authenticated business. The evaluation page (when EVAL_MODE=1) records original text, English translation, model provenance, latency and manual accuracy grades without executing actions. See STEP14_INSTALL.md for installation, evidence collection and limitations.

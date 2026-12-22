@@ -5,15 +5,23 @@ import { Processed, AuditLog } from './models.js';
 import { runAsTenant } from './tenant.js';
 import { emit } from './realtime.js';
 import { transcribe } from './stt.js';
-import { buildCommand, finishCommand } from './commands.js';
+import { translateSpeech } from './translation.js';
+import { buildCommand, finishCommand, rejectCommand } from './commands.js';
 import { onDomainEvent } from './notify.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function pipeline(e) {
   const { commandId, file, lang } = e.payload;
-  const r = await transcribe(await readFile(file), lang);
-  const out = !r.transcript || r.confidence < 0.25
-    ? { status: 422, body: { error: 'I could not hear you clearly. Please repeat.' } }
-    : await buildCommand(r.english, r.transcript, lang, commandId);
+  let r, out;
+  try { r = await transcribe(await readFile(file), lang, { displayScript: false }); }
+  catch { out = await rejectCommand({ id: commandId, language: lang, errorCode: 'speech_failed', error: 'Speech service failed. Please try again.' }); }
+  if (!out && (!r.transcript || r.confidence < 0.25)) out = await rejectCommand({ id: commandId, transcript: r.transcript, language: lang, errorCode: 'unclear_audio', error: 'I could not hear you clearly. Please repeat.' });
+  if (!out) {
+    emit(`tenant:${e.tenantId}`, 'command', { status: 'translating', id: commandId });
+    let translated;
+    try { translated = await translateSpeech(r, lang); }
+    catch { out = await rejectCommand({ id: commandId, transcript: r.transcript, language: lang, errorCode: 'translation_failed', error: 'Translation unavailable. Please try again.' }); }
+    if (!out) out = await buildCommand(translated.english, translated.transcript, lang, commandId, translated);
+  }
   emit(`tenant:${e.tenantId}`, 'interpreted', { id: commandId, ...out.body });
   await publish('command.interpreted', e.tenantId, 'command.interpreted', { commandId, ok: out.status === 200 }, e.requestId);
 }

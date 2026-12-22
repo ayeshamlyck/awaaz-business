@@ -1,5 +1,5 @@
 // Stage (a): speech-to-text. STT_MODE = groq (Whisper large-v3 on Groq, falls back to the local model) | whisper (local) | mock.
-// Raw audio is never saved by the server: the local path uses a temp folder that is deleted straight after.
+// The worker receives temporary audio; the local path uses an additional temp folder deleted after transcription.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { writeFile, rm, mkdtemp } from 'node:fs/promises';
@@ -24,27 +24,27 @@ async function groqStt(audio, lang) {
   const d = await res.json(); const segs = d.segments || [];
   const conf = segs.length ? Math.exp(segs.reduce((n, s) => n + s.avg_logprob, 0) / segs.length) : 0;
   const text = (d.text || '').trim();
-  return { transcript: text, english: text, confidence: +conf.toFixed(2) };
+  return { transcript: text, english: '', confidence: +conf.toFixed(2), sttSource: 'groq', sttModel: process.env.STT_MODEL || 'whisper-large-v3' };
 }
 async function transcribeRaw(audio, rawLang) {
   const lang = WHISPER[rawLang] || rawLang, mode = process.env.STT_MODE;
   if (mode === 'groq' && process.env.GROQ_API_KEY) {
     try { return await groqStt(audio, lang); } catch (e) { console.error('Groq STT failed, using local model:', e.name); }
   }
-  if (mode !== 'whisper' && mode !== 'groq') return { transcript: MOCK, english: MOCK, confidence: 1 };
+  if (mode !== 'whisper' && mode !== 'groq') return { transcript: MOCK, english: MOCK, confidence: 1, sttSource: 'mock', sttModel: 'mock' };
   const dir = await mkdtemp(path.join(tmpdir(), 'awaaz-'));
   try {
     const file = path.join(dir, 'audio.webm');
     await writeFile(file, audio);
     const { stdout } = await run(python, ['speech/transcribe.py', file, lang], { timeout: 300_000, maxBuffer: 1e6 });
-    return JSON.parse(stdout);
+    return { ...JSON.parse(stdout), sttSource: 'local', sttModel: 'faster-whisper:' + (process.env.WHISPER_MODEL || 'base') };
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-// Final step: show Punjabi in Urdu script (Shahmukhi); the AI that interprets the request sees both versions
-export async function transcribe(audio, lang) {
+// For business-name recording only, preserve the display-script conversion; the command pipeline requests raw text and translates separately.
+export async function transcribe(audio, lang, { displayScript = true } = {}) {
   const r = await transcribeRaw(audio, lang);
-  if (/[\u0A00-\u0A7F]/.test(r.transcript)) {
+  if (displayScript && /[\u0A00-\u0A7F]/.test(r.transcript)) {
     const original = r.transcript;
     r.transcript = await toShahmukhi(original);
     if (r.english === original) r.english = r.transcript + ' | ' + original;

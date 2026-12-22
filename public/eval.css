@@ -1,0 +1,7 @@
+body{max-width:850px}
+td,th{border:1px solid #c3d3cf;padding:8px;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+.row{background:white;border:1px solid #dce6df;border-radius:12px;margin:12px 0;padding:16px;text-align:left}
+.row button{width:auto}.row input{width:auto;min-height:auto;vertical-align:middle}
+.row label{display:block}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}

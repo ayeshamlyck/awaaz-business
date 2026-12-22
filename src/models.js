@@ -17,7 +17,7 @@ export const Invoice = scoped('Invoice', { number: Number, customerId: Schema.Ty
   items: [{ name: String, amount: Number }], total: Number, paid: { type: Number, default: 0 }, discount: { type: Number, default: 0 },
   status: { type: String, default: 'unpaid' } }, { number: 1 }, [{ customerId: 1, status: 1 }, { createdAt: -1 }, { status: 1 }]);
 export const Counter = scoped('Counter', { key: String, value: Number }, { key: 1 });
-export const Command = scoped('Command', { transcript: String, actions: [Schema.Types.Mixed], status: String, expiresAt: Date });
+export const Command = scoped('Command', { transcript: String, originalTranscript: String, english: String, language: String, source: String, translationSource: String, errorCode: String, actions: [Schema.Types.Mixed], results: [String], status: String, expiresAt: Date }, null, [{ createdAt: -1 }]);
 export const Product = scoped('Product', { name: String, quantity: { type: Number, default: 0 }, price: Number }, { name: 1 });
 export const Notification = scoped('Notification', { customerId: Schema.Types.ObjectId, kind: String, message: String, amount: Number });
 export const Payment = scoped('Payment', { customerId: Schema.Types.ObjectId, invoiceId: Schema.Types.ObjectId, amount: Number });

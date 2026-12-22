@@ -15,5 +15,5 @@ eng = ""
 if text and not os.environ.get("GROQ_API_KEY"):
     es, _ = model.transcribe(path, language=None if lang == 'auto' else lang, task="translate", beam_size=1)
     eng = " ".join(s.text.strip() for s in es).strip()
-eng = eng or text
+eng = eng or ""
 print(json.dumps({"transcript": text, "english": eng, "confidence": round(conf, 2)}, ensure_ascii=False))

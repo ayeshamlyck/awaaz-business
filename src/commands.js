@@ -1,5 +1,5 @@
 import express, { Router } from 'express';
-import { transcribe, LANGS } from './stt.js';
+import { LANGS } from './stt.js';
 import { interpret } from './llm.js';
 import mongoose from 'mongoose';
 import path from 'node:path';
@@ -26,14 +26,24 @@ async function ambiguous(actions) {
   }
   return null;
 }
-export async function buildCommand(english, transcript, lang, _id) {
+async function persistCommand(fields, id) {
+  if (!id) return Command.create(fields);
+  // The event ID's command record is stable if Kafka delivers the same request again.
+  return Command.findOneAndUpdate({ _id: id }, { $setOnInsert: fields }, { upsert: true, returnDocument: 'after' });
+}
+export async function rejectCommand({ id, transcript = '', originalTranscript = transcript, english = '', language, source, translationSource, errorCode, error }) {
+  const cmd = await persistCommand({ transcript, originalTranscript, english, language, source, translationSource, errorCode, status: 'rejected' }, id);
+  return { status: 422, body: { id: cmd.id, error, code: errorCode, heard: transcript, source } };
+}
+export async function buildCommand(english, transcript, lang, _id, speech = {}) {
   live('understanding');
-  const r = await interpret(english, lang);
-  if (r.question) return { status: 422, body: { error: r.question, heard: transcript, source: r.source } }; // ask for the missing detail
+  const r = await interpret(english, lang, { mock: speech.translationSource === 'mock' });
+  const rejected = (code, error) => rejectCommand({ id: _id, transcript, originalTranscript: speech.originalTranscript, english, language: lang, source: r.source, translationSource: speech.translationSource, errorCode: code, error });
+  if (r.question) return rejected(r.question.startsWith('The AI service') ? 'ai_unavailable' : 'clarification', r.question);
   const parsed = Actions.safeParse(r.actions); // strict schema: unknown actions can never pass
   if (!parsed.success) {
     console.log(JSON.stringify({ event: 'unsupported_or_unclear_request', source: r.source })); // logged, never guessed
-    return { status: 422, body: { error: r.actions.length ? 'I did not understand all the details. Please repeat.' : 'I cannot do this yet.', heard: transcript, source: r.source } };
+    return rejected(r.actions.length ? 'unclear' : 'unsupported', r.actions.length ? 'I did not understand all the details. Please repeat.' : 'I cannot do this yet.');
   }
   // Ask for a missing customer before confirmation; allow a new customer created earlier in the same command.
   const newlyAdded = new Set();
@@ -41,10 +51,10 @@ export async function buildCommand(english, transcript, lang, _id) {
     if (a.type === 'create_customer') newlyAdded.add(a.name.toLowerCase());
     if (a.customer && !newlyAdded.has(a.customer.toLowerCase()) &&
         !(await Customer.findOne({ name: a.customer }).collation({ locale: 'en', strength: 2 })))
-      return { status: 422, body: { error: 'Customer not found. Please add the customer first.', heard: transcript, source: r.source } };
+      return rejected('unknown_customer', 'Customer not found. Please add the customer first.');
   }
   const choose = await ambiguous(parsed.data);
-  const cmd = await Command.create({ ...(_id ? { _id } : {}), transcript, actions: parsed.data, status: choose ? 'needs_choice' : 'pending', expiresAt: new Date(Date.now() + 2 * 60_000) });
+  const cmd = await persistCommand({ transcript, originalTranscript: speech.originalTranscript || transcript, english, language: lang, source: r.source, translationSource: speech.translationSource, actions: parsed.data, status: choose ? 'needs_choice' : 'pending', expiresAt: new Date(Date.now() + 2 * 60_000) }, _id);
   live('ready', cmd.id);
   return { status: 200, body: { id: cmd.id, transcript, english, actions: parsed.data, source: r.source, choose } };
 }
@@ -63,7 +73,7 @@ commands.post('/:id/choose', async (req, res) => {
   const choose = await ambiguous(cmd.actions);
   cmd.status = choose ? 'needs_choice' : 'pending';
   cmd.markModified('actions'); await cmd.save();
-  res.json({ id: cmd.id, transcript: cmd.transcript, actions: cmd.actions, choose });
+  res.json({ id: cmd.id, transcript: cmd.transcript, actions: cmd.actions, source: cmd.source, choose });
 });
 commands.post('/text', (req, res) => {
   const text = req.body?.text;
@@ -166,7 +176,7 @@ async function runCommand(id) { // idempotent: only a command in status "running
     try { const text = await execute(a, note); results.push(text); if (EVT[a.type]) events.push({ type: EVT[a.type], payload: { text, notice: note[0] || null } }); }
     catch (e) { results.push(e.message); status = 'failed'; break; }
   }
-  await Command.updateOne({ _id: cmd._id }, { status });
+  await Command.updateOne({ _id: cmd._id }, { status, results });
   return { status, results, events };
 }
 export async function finishCommand(id, tenantId, requestId, viaKafka) {
@@ -193,6 +203,11 @@ async function handle(req, res) {
   const out = await finishCommand(cmd.id, tenantId, req.id, false);
   res.json({ status: out.status, results: out.results });
 }
+// Owner-only history: tenant middleware scopes the query and there is no raw audio.
+commands.get('/history', async (req, res) => {
+  const rows = await Command.find().sort({ createdAt: -1 }).limit(30).select('transcript status createdAt expiresAt errorCode').lean();
+  res.json(rows.map(c => ({ id: String(c._id), transcript: c.transcript || '', status: ['pending','needs_choice'].includes(c.status) && c.expiresAt && c.expiresAt < new Date() ? 'expired' : c.status, at: c.createdAt, errorCode: c.errorCode })));
+});
 // One query for invoices + one for all their customer names (no N+1)
 commands.get('/invoices', async (req, res) => {
   const inv = await Invoice.find().sort({ number: -1 }).limit(50).lean();
