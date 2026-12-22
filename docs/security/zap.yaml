@@ -17,7 +17,7 @@ jobs:
     url: http://host.docker.internal:3010
   type: spider
 - parameters:
-    maxDuration: 0
+    maxDuration: 5
   type: passiveScan-wait
 - parameters:
     format: Long
@@ -27,14 +27,14 @@ jobs:
 - parameters:
     reportDescription: ''
     reportDir: /zap/wrk/
-    reportFile: zap-before.html
+    reportFile: zap-after.html
     reportTitle: ZAP Scanning Report
     template: traditional-html
   type: report
 - parameters:
     reportDescription: ''
     reportDir: /zap/wrk/
-    reportFile: zap-before.json
+    reportFile: zap-after.json
     reportTitle: ZAP Scanning Report
     template: traditional-json
   type: report

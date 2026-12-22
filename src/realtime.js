@@ -3,7 +3,7 @@ import { verifyAccess } from './auth.js';
 import { corsOrigin } from './security.js';
 let io;
 export function initRealtime(httpServer) {
-  io = new Server(httpServer, { cors: { origin: corsOrigin } });
+  io = new Server(httpServer, { serveClient: false, cors: { origin: corsOrigin } });
   io.use((socket, next) => {
     try { socket.data.user = verifyAccess(socket.handshake.auth?.token); next(); }
     catch { next(new Error('Login required')); }

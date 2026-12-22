@@ -15,3 +15,5 @@ ul{list-style:none;padding:0;margin:0;text-align:start}li{padding:10px 2px;borde
 #summary li{border:0;text-align:center;padding:3px}#transcript{background:#f2f5f3;border-radius:10px;padding:12px;overflow-wrap:anywhere}summary{cursor:pointer}
 #langs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
 @media(max-width:360px){body{padding:10px}.panel{padding:12px}.totals-row{gap:5px}.totals-row strong{font-size:1.1rem}}
+
+@media (prefers-reduced-motion: reduce) { .rec { animation: none !important; transform: none !important; } }

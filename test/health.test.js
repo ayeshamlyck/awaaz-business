@@ -9,6 +9,12 @@ test('HTTP headers, request id, blocked unauthorized request and malformed body'
     const app = createApp();
     const r = await request(app).get('/health').expect(200);
     assert.ok(r.headers['content-security-policy']);
+    assert.equal(r.headers['cross-origin-embedder-policy'], 'require-corp');
+    assert.match(r.headers['permissions-policy'], /microphone=\(self\)/);
+    assert.equal(r.headers['cache-control'], 'no-store');
+    assert.doesNotMatch(r.headers['content-security-policy'], /unsafe-inline/);
+    const script = await request(app).get('/vendor/socket.io.min.js').expect(200);
+    assert.equal(script.headers['x-content-type-options'], 'nosniff');
     assert.ok(r.headers['x-request-id']);
     assert.equal(r.headers['x-powered-by'], undefined);
     await request(app).get('/commands/invoices').expect(401);

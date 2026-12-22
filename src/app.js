@@ -1,4 +1,5 @@
 import express from 'express';
+import { fileURLToPath } from 'node:url';
 import helmet from 'helmet';
 import cors from 'cors';
 import { createAuth, requireRole } from './auth.js';
@@ -12,10 +13,20 @@ export function createApp(options = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(requestLog);
-  app.use(helmet({ strictTransportSecurity: process.env.NODE_ENV === 'production' ? undefined : false,
-    contentSecurityPolicy: { directives: { upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null } } }),
+  app.use((req, res, next) => {
+    res.setHeader('Permissions-Policy', 'microphone=(self), camera=(), geolocation=(), payment=(), usb=()');
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  app.use(helmet({
+    crossOriginEmbedderPolicy: true, strictTransportSecurity: process.env.NODE_ENV === 'production' ? undefined : false,
+    contentSecurityPolicy: { directives: { styleSrc: ["'self'"], fontSrc: ["'self'"], upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null } } }),
     cors({ origin: corsOrigin }), express.json({ limit: '20kb' }));
-  app.use(express.static('public'));
+  app.get('/vendor/socket.io.min.js', (req, res) => {
+    res.sendFile(fileURLToPath(new URL('../node_modules/socket.io/client-dist/socket.io.min.js', import.meta.url)), { cacheControl: false });
+  });
+  app.use(express.static('public', { cacheControl: false }));
   app.get('/health', (req, res) => res.json({ ok: true }));
   app.use('/auth', createAuth(options));
   app.use('/commands', requireRole('owner'), limit(90), commands);

@@ -101,9 +101,7 @@ test('owner logs in, records mock audio, confirms invoice, sees invoice', async 
   await page.goto('http://localhost:' + port);
 
   // Disable recording animations during automated testing.
-  await page.addStyleTag({
-    content: '.rec { animation: none !important; transform: none !important; }'
-  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
 
   // Login using OTP.
   await page.locator('#phone').fill('03008888888');
