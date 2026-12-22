@@ -29,7 +29,7 @@ async function groqStt(audio, lang) {
 async function transcribeRaw(audio, rawLang) {
   const lang = WHISPER[rawLang] || rawLang, mode = process.env.STT_MODE;
   if (mode === 'groq' && process.env.GROQ_API_KEY) {
-    try { return await groqStt(audio, lang); } catch (e) { console.error('Groq STT failed, using local model:', e.message); }
+    try { return await groqStt(audio, lang); } catch (e) { console.error('Groq STT failed, using local model:', e.name); }
   }
   if (mode !== 'whisper' && mode !== 'groq') return { transcript: MOCK, english: MOCK, confidence: 1 };
   const dir = await mkdtemp(path.join(tmpdir(), 'awaaz-'));

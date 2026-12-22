@@ -9,8 +9,8 @@ customer.get('/me', async (req, res) => {
   const records = await mongoose.connection.collection('customers').find({ phone: req.user.phone }).toArray();
   const out = { invoices: [], payments: [], notifications: [] };
   for (const r of records) {
-    const biz = (await Business.findOne({ tenantId: r.tenantId }))?.name || 'Business ' + String(r.tenantId).slice(-4);
     await runAsTenant(String(r.tenantId), async () => {
+      const biz = (await Business.findOne())?.name || 'Business ' + String(r.tenantId).slice(-4);
       const inv = await Invoice.find({ customerId: r._id }).sort({ number: -1 }).limit(50);
       const pay = await Payment.find({ customerId: r._id }).sort({ createdAt: -1 }).limit(50);
       const not = await Notification.find({ customerId: r._id }).sort({ createdAt: -1 }).limit(50);

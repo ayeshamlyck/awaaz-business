@@ -6,6 +6,7 @@ export const kafka = new Kafka({ clientId: 'awaaz', brokers: [process.env.KAFKA_
 export const TOPICS = ['voice.command.received', 'command.interpreted', 'command.confirmed', 'domain.events', 'dead-letter'];
 let producer;
 export async function publish(topic, tenantId, type, payload, requestId) {
+  if (process.env.KAFKA_DISABLED === '1') throw new Error('Kafka unavailable');
   try {
     if (!producer) { const p = kafka.producer(); await p.connect(); producer = p; }
     const event = { id: randomUUID(), type, tenantId: String(tenantId), requestId, at: new Date().toISOString(), payload };

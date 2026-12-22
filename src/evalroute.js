@@ -13,5 +13,5 @@ evalRoute.post('/run', express.raw({ type: 'audio/*', limit: '1mb' }), async (re
     const i = await interpret(r.english || r.transcript, lang);
     const parsed = Actions.safeParse(i.actions);
     res.json({ transcript: r.transcript, confidence: r.confidence, question: i.question, actions: parsed.success ? parsed.data : null, source: i.source, ms: Date.now() - t0 });
-  } catch (e) { console.error('eval failed:', e.message); res.status(502).json({ error: 'Pipeline failed' }); }
+  } catch (e) { console.error('eval failed:', e.name); res.status(502).json({ error: 'Pipeline failed' }); }
 });

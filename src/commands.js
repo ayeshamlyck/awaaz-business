@@ -2,7 +2,6 @@ import express, { Router } from 'express';
 import { transcribe, LANGS } from './stt.js';
 import { interpret } from './llm.js';
 import mongoose from 'mongoose';
-import os from 'node:os';
 import path from 'node:path';
 import { mkdir, writeFile, rm } from 'node:fs/promises';
 import { publish } from './kafka.js';
@@ -11,8 +10,11 @@ import { onDomainEvent } from './notify.js';
 import { Actions, mockInterpret } from './actions.js';
 import { Command, Customer, Invoice, Counter, Product, Notification, Payment } from './models.js';
 import { currentTenant } from './tenant.js';
+import { objectIdOK, limit } from './security.js';
+import { AUDIO_DIR } from './audio-retention.js';
 import { emit } from './realtime.js';
 export const commands = Router();
+commands.param('id', (req, res, next, id) => objectIdOK(id) ? next() : res.status(400).json({ error: 'Invalid command id' }));
 // transcript = what the owner said (own language); english = translation that we interpret
 const live = (status, id) => emit(`tenant:${currentTenant()}`, 'command', { status, id });
 // Finds a customer name that matches 2+ customers and has not been resolved yet
@@ -32,6 +34,14 @@ export async function buildCommand(english, transcript, lang, _id) {
   if (!parsed.success) {
     console.log(JSON.stringify({ event: 'unsupported_or_unclear_request', source: r.source })); // logged, never guessed
     return { status: 422, body: { error: r.actions.length ? 'I did not understand all the details. Please repeat.' : 'I cannot do this yet.', heard: transcript, source: r.source } };
+  }
+  // Ask for a missing customer before confirmation; allow a new customer created earlier in the same command.
+  const newlyAdded = new Set();
+  for (const a of parsed.data) {
+    if (a.type === 'create_customer') newlyAdded.add(a.name.toLowerCase());
+    if (a.customer && !newlyAdded.has(a.customer.toLowerCase()) &&
+        !(await Customer.findOne({ name: a.customer }).collation({ locale: 'en', strength: 2 })))
+      return { status: 422, body: { error: 'Customer not found. Please add the customer first.', heard: transcript, source: r.source } };
   }
   const choose = await ambiguous(parsed.data);
   const cmd = await Command.create({ ...(_id ? { _id } : {}), transcript, actions: parsed.data, status: choose ? 'needs_choice' : 'pending', expiresAt: new Date(Date.now() + 2 * 60_000) });
@@ -55,17 +65,21 @@ commands.post('/:id/choose', async (req, res) => {
   cmd.markModified('actions'); await cmd.save();
   res.json({ id: cmd.id, transcript: cmd.transcript, actions: cmd.actions, choose });
 });
-commands.post('/text', (req, res) => createCommand(String(req.body?.text ?? '').slice(0, 500), res));
+commands.post('/text', (req, res) => {
+  const text = req.body?.text;
+  if (typeof text !== 'string' || !text.trim() || text.length > 500) return res.status(400).json({ error: 'Invalid command text' });
+  return createCommand(text.trim(), res);
+});
 // Audio: max 1 MB, must look like WebM. The API stores it briefly and publishes an event; the pipeline worker does the AI stages.
-commands.post('/audio', express.raw({ type: 'audio/*', limit: '1mb' }), async (req, res) => {
+commands.post('/audio', limit(15), express.raw({ type: 'audio/*', limit: '1mb' }), async (req, res) => {
   const ok = Buffer.isBuffer(req.body) && req.body.length > 100 && req.body.readUInt32BE(0) === 0x1a45dfa3;
   if (!ok) return res.status(400).json({ error: 'Audio not valid. Please try again.' });
   const lang = String(req.query.lang);
   if (!LANGS.includes(lang)) return res.status(400).json({ error: 'Language not supported' });
   const commandId = new mongoose.Types.ObjectId().toString();
-  const file = path.join(os.tmpdir(), 'awaaz-audio', commandId + '.webm');
+  const file = path.join(AUDIO_DIR, commandId + '.webm');
   try {
-    await mkdir(path.dirname(file), { recursive: true }); await writeFile(file, req.body);
+    await mkdir(path.dirname(file), { recursive: true, mode: 0o700 }); await writeFile(file, req.body, { mode: 0o600, flag: 'wx' });
     await publish('voice.command.received', currentTenant(), 'voice.command.received', { commandId, file, lang }, req.id);
   } catch { // only voice fails when Kafka is down
     await rm(file, { force: true });
@@ -126,6 +140,7 @@ async function execute(a, out = []) {
     notify(out, c, 'invoice', `New invoice #${n.value}: Rs. ${a.amount}`, a.amount);
     return `Invoice #${n.value} created`;
   }
+  if (a.type !== 'record_payment') throw new Error('Unsupported action');
   const open = await Invoice.find({ customerId: c._id, status: { $ne: 'paid' } }).sort({ number: 1 });
   if (a.amount > open.reduce((s, i) => s + i.total - i.paid, 0)) throw new Error('Payment is more than the amount due');
   let left = a.amount;
@@ -143,7 +158,7 @@ async function execute(a, out = []) {
 commands.post(['/:id/confirm', '/:id/cancel'], handle);
 const EVT = { create_customer: 'customer.created', create_invoice: 'invoice.created', record_payment: 'payment.recorded', add_stock: 'stock.updated', send_reminder: 'reminder.sent', apply_discount: 'discount.applied' };
 async function runCommand(id) { // idempotent: only a command in status "running" can be executed, and only once
-  const cmd = await Command.findOne({ _id: id, status: 'running' });
+  const cmd = await Command.findOneAndUpdate({ _id: id, status: 'running' }, { status: 'executing' });
   if (!cmd) return null;
   const results = [], events = []; let status = 'done';
   for (const a of cmd.actions) {
@@ -169,7 +184,7 @@ export async function finishCommand(id, tenantId, requestId, viaKafka) {
 async function handle(req, res) {
   const confirm = req.path.endsWith('/confirm');
   // Atomic claim: a command can only run once, and not after it expires
-  const cmd = await Command.findOneAndUpdate({ _id: req.params.id, status: 'pending', expiresAt: { $gt: new Date() } }, { status: confirm ? 'running' : 'cancelled' });
+  const cmd = await Command.findOneAndUpdate({ _id: req.params.id, status: confirm ? 'pending' : { $in: ['pending', 'needs_choice'] }, expiresAt: { $gt: new Date() } }, { status: confirm ? 'running' : 'cancelled' });
   if (!cmd) return res.status(409).json({ error: 'Expired or already handled' });
   if (!confirm) return res.json({ cancelled: true });
   const tenantId = currentTenant();

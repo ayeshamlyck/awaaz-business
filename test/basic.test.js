@@ -38,6 +38,7 @@ test('Gurmukhi transcripts are converted to Urdu script; the original is kept fo
   delete process.env.GROQ_API_KEY;
 });
 test('dashboard cache falls back to the database when Redis is down', async () => {
+  process.env.REDIS_URL = 'redis://127.0.0.1:1';
   const { dashboard, closeCache } = await import('../src/cache.js');
   const r = await dashboard('t1', async () => ({ salesToday: 5 }));
   assert.equal(r.salesToday, 5);

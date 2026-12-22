@@ -22,7 +22,9 @@ export const Product = scoped('Product', { name: String, quantity: { type: Numbe
 export const Notification = scoped('Notification', { customerId: Schema.Types.ObjectId, kind: String, message: String, amount: Number });
 export const Payment = scoped('Payment', { customerId: Schema.Types.ObjectId, invoiceId: Schema.Types.ObjectId, amount: Number });
 // One row per business; always read with the tenant id taken from the verified token
-export const Business = model('Business', new Schema({ tenantId: { type: Schema.Types.ObjectId, unique: true }, name: String, language: String }));
+const businessSchema = new Schema({ name: String, language: String });
+businessSchema.plugin(tenantPlugin, { unique: true });
+export const Business = model('Business', businessSchema);
 export const AuditLog = scoped('AuditLog', { topic: String, eventId: String, type: String, requestId: String });
 // Idempotency record: one row per (consumer group, event id)
 export const Processed = model('Processed', new Schema({ group: String, eventId: String }, { timestamps: true }));

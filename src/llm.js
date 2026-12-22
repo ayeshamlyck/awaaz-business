@@ -45,7 +45,7 @@ export async function interpret(text, lang) {
     return { actions: Array.isArray(out.actions) ? out.actions : [], question: typeof out.question === 'string' ? out.question.slice(0, 200) : null, source: 'groq' };
   } catch (e) {
     if (e.busy) return { actions: [], question: 'The AI service is busy. Please wait a minute and try again.', source: 'groq' }; // never silently fall back to the weak mock
-    console.error('LLM failed, using mock:', e.message); // never log the key or the transcript
+    console.error('LLM failed, using mock:', e.name); // never log the key or the transcript
     return { actions: mockInterpret(text), question: null, source: 'mock' };
   }
 }
@@ -57,5 +57,5 @@ export async function toShahmukhi(text) {
       { role: 'system', content: 'Convert Punjabi text written in Gurmukhi into Shahmukhi (Urdu / Perso-Arabic script). Keep exactly the same words and sounds. Do NOT translate and do NOT answer. Output ONLY the converted text.' },
       { role: 'user', content: text }])).trim();
     return out && out.length < text.length * 3 + 20 ? out : text;
-  } catch (e) { console.error('Script conversion failed, keeping original:', e.message); return text; }
+  } catch (e) { console.error('Script conversion failed, keeping original:', e.name); return text; }
 }

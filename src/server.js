@@ -1,29 +1,15 @@
-import express from 'express';
-import helmet from 'helmet';
-import cors from 'cors';
 import mongoose from 'mongoose';
-import { auth, requireRole } from './auth.js';
-import { commands } from './commands.js';
-import { customer } from './customer.js';
-import { business } from './business.js';
-import { evalRoute } from './evalroute.js';
-import { initRealtime } from './realtime.js';
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createApp } from './app.js';
+import { initRealtime } from './realtime.js';
 import { startConsumers } from './consumers.js';
+import { startAudioCleanup } from './audio-retention.js';
+
 for (const k of ['MONGO_URL', 'ACCESS_SECRET', 'REFRESH_SECRET']) if (!process.env[k]) throw new Error(`Missing ${k}`);
-const app = express();
-app.use(helmet(), cors({ origin: process.env.CORS_ORIGIN }), express.json({ limit: '20kb' }));
-app.use(express.static('public'));
-app.use((req, res, next) => { req.id = randomUUID(); res.setHeader('X-Request-Id', req.id); next(); }); // follows the request into Kafka events
-app.use('/auth', auth);
-app.use('/commands', requireRole('owner'), commands);
-if (process.env.EVAL_MODE === '1') app.use('/eval', requireRole('owner'), evalRoute); // test tool, off by default
-app.use('/business', requireRole('owner'), business);
-app.use('/customer', requireRole('customer'), customer);
-app.use((err, req, res, next) => { console.error(err.message); res.status(err.status || 500).json({ error: err.status === 413 ? 'Recording too long' : 'Something went wrong' }); });
+if (process.env.ACCESS_SECRET === process.env.REFRESH_SECRET) throw new Error('JWT secrets must differ');
 await mongoose.connect(process.env.MONGO_URL);
-const server = http.createServer(app);
+startAudioCleanup();
+const server = http.createServer(createApp());
 initRealtime(server);
 server.listen(process.env.PORT || 3000, () => console.log('API running'));
-startConsumers(); // runs in the background; the API works even if Kafka is down
+if (process.env.KAFKA_DISABLED !== '1') startConsumers();

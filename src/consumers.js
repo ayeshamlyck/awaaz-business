@@ -36,8 +36,8 @@ async function handleMessage(group, topic, message) {
       return g.cleanup?.(e);
     } catch (err) { lastError = err; await sleep(500 * attempt); }
   }
-  console.error(JSON.stringify({ event: 'kafka.dead_letter', group, topic, eventId: e.id, requestId: e.requestId, error: lastError.message }));
-  await publish('dead-letter', e.tenantId, 'dead-letter', { group, topic, eventId: e.id, error: lastError.message }, e.requestId).catch(() => {});
+  console.error(JSON.stringify({ event: 'kafka.dead_letter', group, topic, eventId: e.id, requestId: e.requestId, error: lastError.name }));
+  await publish('dead-letter', e.tenantId, 'dead-letter', { group, topic, eventId: e.id, error: lastError.name }, e.requestId).catch(() => {});
   await g.cleanup?.(e);
 }
 const started = new Set();

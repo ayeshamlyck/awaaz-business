@@ -4,9 +4,12 @@
   "private": true,
   "scripts": {
     "start": "node --env-file=.env src/server.js",
-    "test": "node --test",
+    "test": "node --test test/basic.test.js test/security.test.js test/health.test.js",
     "check-llm": "node --env-file=.env scripts/check-llm.js",
-    "explain": "node --env-file=.env scripts/explain.js"
+    "explain": "node --env-file=.env scripts/explain.js",
+    "test:api": "node --test test/api.test.js",
+    "test:e2e": "playwright test",
+    "test:tenant": "node --test test/tenant.test.js"
   },
   "dependencies": {
     "cors": "^2.8.6",
@@ -19,5 +22,9 @@
     "mongoose": "^9.13.6",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "supertest": "^7.3.2"
   }
 }

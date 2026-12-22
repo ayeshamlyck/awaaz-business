@@ -23,6 +23,13 @@ export function mockInterpret(text) {
       return { type: 'create_invoice', amount: num(m[1]), customer: m[2], item: m[3].trim() };
     if ((m = p.match(/(\w+) has paid ([\d,]+)/i)))
       return { type: 'record_payment', customer: m[1], amount: num(m[2]) };
+    if ((m = p.match(/^(?:add|stock) ([\d,]+) (.+?) at ([\d,]+)(?: each)?\.?$/i)))
+      return { type: 'add_stock', quantity: num(m[1]), item: m[2].trim(), price: num(m[3]) };
+    if ((m = p.match(/^remind (\w+)\b/i))) return { type: 'send_reminder', customer: m[1] };
+    if ((m = p.match(/give (\w+) ([\d,]+) off/i))) return { type: 'apply_discount', customer: m[1], amount: num(m[2]) };
+    if (/how much did i sell today|sales today/i.test(p)) return { type: 'query', what: 'sales_today' };
+    if (/who (?:still )?owes me money|who owes/i.test(p)) return { type: 'query', what: 'who_owes' };
+    if (/best customer/i.test(p)) return { type: 'query', what: 'best_customer' };
     return { type: 'unsupported' };
   });
 }

@@ -1,11 +1,11 @@
-// Socket.IO: rooms are chosen from the VERIFIED token, never from anything the client sends.
 import { Server } from 'socket.io';
-import jwt from 'jsonwebtoken';
+import { verifyAccess } from './auth.js';
+import { corsOrigin } from './security.js';
 let io;
 export function initRealtime(httpServer) {
-  io = new Server(httpServer, { cors: { origin: process.env.CORS_ORIGIN } });
+  io = new Server(httpServer, { cors: { origin: corsOrigin } });
   io.use((socket, next) => {
-    try { socket.data.user = jwt.verify(socket.handshake.auth?.token, process.env.ACCESS_SECRET); next(); }
+    try { socket.data.user = verifyAccess(socket.handshake.auth?.token); next(); }
     catch { next(new Error('Login required')); }
   });
   io.on('connection', s => { const u = s.data.user; s.join(u.role === 'customer' ? `customer:${u.phone}` : `tenant:${u.tenantId}`); });
