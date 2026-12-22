@@ -1,0 +1,11 @@
+{
+  "totalRequests": 500,
+  "concurrentWorkers": 25,
+  "successfulRequests": 490,
+  "failedRequests": 10,
+  "successRatePercent": 98,
+  "requestsPerSecond": 21.13,
+  "averageLatencyMs": 1163.91,
+  "p95LatencyMs": 3786.77,
+  "durationSeconds": 23.67
+}

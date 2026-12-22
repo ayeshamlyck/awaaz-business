@@ -9,7 +9,8 @@
     "explain": "node --env-file=.env scripts/explain.js",
     "test:api": "node --test test/api.test.js",
     "test:e2e": "playwright test",
-    "test:tenant": "node --test test/tenant.test.js"
+    "test:tenant": "node --test test/tenant.test.js",
+    "start:all": "docker compose up -d && npm start"
   },
   "dependencies": {
     "cors": "^2.8.6",
