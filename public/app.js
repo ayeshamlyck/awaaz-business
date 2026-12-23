@@ -140,6 +140,7 @@ async function startOwner() {
   const b = await api('/business/me');
   if (b.language) setLang(b.language);
   if (!b.language || !b.name) { $('onboard').hidden = false; $('nameStep').hidden = !b.language; return; }
+  $('businessNameDisplay').textContent = b.name;
   $('onboard').hidden = true; $('main').hidden = false; await refreshHistory();
 }
 document.querySelectorAll('#langs button').forEach(btn => btn.onclick = async () => {
